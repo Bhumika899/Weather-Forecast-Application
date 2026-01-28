@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyCast - Weather & AQI</title>
+  <link rel="stylesheet" href="index.css" />
+</head>
+<body>
+  <div class="card">
+    <div class="search">
+      <input type="text" placeholder="Enter City name" spellcheck="true" />
+      <button id="search-btn"><img src="images/images/search.png" alt="search" /></button>
+    </div>
+
+    <div class="error">
+      <p>Invalid City name</p>
+    </div>
+
+    <div class="weather">
+      <img class="weather-icon" src="images/images/clear.png" alt="weather icon" />
+      <h1 class="temp">--°C</h1>
+      <h2 class="city">--</h2>
+
+      <div class="details">
+        <div class="col">
+          <img src="images/images/humidity.png" alt="humidity" />
+          <div>
+            <p class="humidity">--%</p>
+            <p>Humidity</p>
+          </div>
+        </div>
+        <div class="col">
+          <img src="images/images/wind.png" alt="wind" />
+          <div>
+            <p class="wind">-- km/h</p>
+            <p>Wind Speed</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="aqi-section" style="margin-top: 20px;">
+        <h3 class="aqi-text">AQI: --</h3>
+      </div>
+    </div>
+
+    <div id="forecast-section" style="display:none;">
+      <h2 style="margin-top:15px;">5 Day Forecast</h2>
+      <div id="forecast" class="forecast-container"></div>
+    </div>
+  </div>
+
+  <script>
+    const apiKey = "324440ec9df8b865955bf75678e9932a";
+    const apiUrl = "https://api.openweathermap.org/data/2.5/weather?units=metric&q=";
+
+    const searchBox = document.querySelector(".search input");
+    const searchBtn = document.querySelector("#search-btn");
+    const weatherIcon = document.querySelector(".weather-icon");
+    const card = document.querySelector(".card");
+    const aqiText = document.querySelector(".aqi-text");
+
+    async function checkWeather(city) {
+      try {
+        const response = await fetch(apiUrl + city + `&appid=${apiKey}`);
+        if (!response.ok) {
+          document.querySelector(".weather").style.display = "none";
+          document.querySelector(".error").style.display = "block";
+          return;
+        }
+
+        const data = await response.json();
+        document.querySelector(".city").innerHTML = data.name;
+        document.querySelector(".temp").innerHTML = Math.round(data.main.temp) + "°C";
+        document.querySelector(".humidity").innerHTML = data.main.humidity + "%";
+        document.querySelector(".wind").innerHTML = data.wind.speed + " km/h";
+
+        const condition = data.weather[0].main;
+        if (condition === "Clouds") weatherIcon.src = "images/images/clouds.png";
+        else if (condition === "Clear") weatherIcon.src = "images/images/clear.png";
+        else if (condition === "Rain") weatherIcon.src = "images/images/rain.png";
+        else if (condition === "Drizzle") weatherIcon.src = "images/images/drizzle.png";
+        else if (condition === "Mist") weatherIcon.src = "images/images/mist.png";
+        else if (condition === "Snow") weatherIcon.src = "images/images/snow.png";
+        else weatherIcon.src = "images/images/default.png";
+
+        document.querySelector(".weather").style.display = "block";
+        document.querySelector(".error").style.display = "none";
+
+        getForecast(city);
+        getAQI(data.coord.lat, data.coord.lon);
+      } catch (error) {
+        console.error(error);
+        document.querySelector(".weather").style.display = "none";
+        document.querySelector(".error").style.display = "block";
+      }
+    }
+
+    async function getForecast(city) {
+      const url = `https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}&units=metric`;
+      const response = await fetch(url);
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const dailyForecast = data.list.filter(item => item.dt_txt.includes("12:00:00")).slice(0, 5);
+
+      const forecastDiv = document.getElementById("forecast");
+      forecastDiv.innerHTML = "";
+
+      dailyForecast.forEach(day => {
+        const date = new Date(day.dt_txt).toDateString();
+        const temp = Math.round(day.main.temp);
+        const desc = day.weather[0].description;
+        const icon = day.weather[0].icon;
+
+        forecastDiv.innerHTML += `
+          <div class="day-card">
+            <h3 style="font-size:14px">${date.split(" ").slice(0,3).join(" ")}</h3>
+            <img src="https://openweathermap.org/img/wn/${icon}.png" alt="${desc}">
+            <p><b>${temp}°C</b></p>
+            <p style="font-size:13px">${desc}</p>
+          </div>
+        `;
+      });
+
+      document.getElementById("forecast-section").style.display = "block";
+    }
+
+    async function getAQI(lat, lon) {
+      const url = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${apiKey}`;
+      const response = await fetch(url);
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const aqi = data.list[0].main.aqi;
+      let aqiStatus = "";
+      let aqiClass = "";
+
+      switch (aqi) {
+        case 1: aqiStatus = "Good"; aqiClass = "good"; break;
+        case 2: aqiStatus = "Fair"; aqiClass = "fair"; break;
+        case 3: aqiStatus = "Moderate"; aqiClass = "moderate"; break;
+        case 4: aqiStatus = "Poor"; aqiClass = "poor"; break;
+        case 5: aqiStatus = "Very Poor"; aqiClass = "verypoor"; break;
+        default: aqiStatus = "Unknown";
+      }
+
+      aqiText.textContent = `AQI: ${aqi} (${aqiStatus})`;
+      card.classList.remove("good", "fair", "moderate", "poor", "verypoor");
+      card.classList.add(aqiClass);
+    }
+
+    searchBtn.addEventListener("click", () => {
+      const city = searchBox.value.trim();
+      if (city === "") {
+        alert("Please enter city name");
+        return;
+      }
+      checkWeather(city);
+    });
+
+    searchBox.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") {
+        const city = searchBox.value.trim();
+        if (city === "") {
+          alert("Please enter city name");
+          return;
+        }
+        checkWeather(city);
+      }
+    });
+  </script>
+</body>
+</html>
